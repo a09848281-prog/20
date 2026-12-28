@@ -1,0 +1,11 @@
+{
+  "name": "ULTRA SONIC LAB",
+  "short_name": "Sonic Lab",
+  "description": "Local audio frequency generator and microphone analyzer",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#07111f",
+  "theme_color": "#07111f",
+  "orientation": "any"
+}
