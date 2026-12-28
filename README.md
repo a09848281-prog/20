@@ -5,9 +5,9 @@ A static, privacy-first browser audio lab for frequency generation and microphon
 ## Features
 
 - Frequency generator: 0–22,000 Hz, waveform selection, slider and numeric input.
-- Output gain is capped in-app at 0.03 (3% linear full-scale); playback stops automatically after 10 seconds.
+- Output gain is capped in-app at 0.12 (12% linear full-scale); playback continues until the user presses Stop. The default test tone is 1,000 Hz.
 - Microphone capture with best-effort requests for echo cancellation, noise suppression and automatic gain control to be disabled.
-- Live FFT spectrum, input level estimate, browser-reported track settings and AudioWorklet RMS meter when supported.
+- Live FFT spectrum and RMS input level, using AnalyserNode for broad Safari compatibility.
 - Logarithmic frequency scan with adaptive refinement around changing / rapidly changing response regions.
 - JSON and CSV exports, print-to-PDF, local IndexedDB scan history and basic offline PWA cache.
 - All microphone analysis is performed in the browser. No audio is uploaded.
@@ -19,11 +19,11 @@ A static, privacy-first browser audio lab for frequency generation and microphon
 - Absolute sensitivity requires a calibrated sound-pressure reference.
 - The maximum usable frequency is limited by the actual sample rate (Nyquist limit), microphone hardware, speaker hardware and device audio processing.
 - 0 Hz is displayed as a valid slider value but is not played as an audio tone.
-- Output volume is intentionally restricted and playback has a 10-second timeout. Keep volume low and do not use near people’s ears or animals.
+- Output volume is capped in-app. Keep the device volume low and do not use near people’s ears or animals.
 
 ## Run
 
-Serve this folder from HTTPS or localhost. Microphone access is not available on ordinary insecure HTTP origins. Open the site, choose MIC ANALYZER, and grant microphone permission.
+Serve this folder from HTTPS or localhost. Microphone access is not available on ordinary insecure HTTP origins. Open the site, choose MIC ANALYZER, and grant microphone permission. The app requests microphone access directly from the button action before awaiting AudioContext setup; iOS Safari site-level microphone permission may also need to be enabled.
 
 ## GitHub Pages
 
