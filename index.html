@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07111f"><meta name="description" content="端末の音声出力とマイク入力をローカルで測定する周波数ラボ">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="data:,"><link rel="stylesheet" href="./styles.css">
+<title>ULTRA SONIC LAB</title></head>
+<body>
+<header class="topbar"><a class="brand" href="./"><span class="brand-mark">∿</span><span>ULTRA SONIC <b>LAB</b></span></a><span class="local-tag"><i></i> LOCAL PROCESSING</span></header>
+<main class="shell">
+<section class="hero"><div><p class="eyebrow">AUDIO TOOLKIT / WEB EDITION</p><h1>ULTRA SONIC <span>LAB</span></h1><p class="hero-copy">周波数を生成し、端末のマイク入力をリアルタイムで解析。</p></div><div class="hero-chip"><span class="chip-dot"></span> DEVICE LAB</div></section>
+<div class="notice" role="note"><strong>安全・測定上の注意</strong><span>高周波音も動物や機器に影響する場合があります。スピーカー音量を下げ、動物や人の耳の近くで再生しないでください。出力は低レベルに制限され、再生は最大10秒で自動停止します。周波数を設定できても、端末がその音を出力・収音できるとは限りません。</span></div>
+<nav class="tabs" aria-label="機能"><button class="tab active" data-tab="generator" type="button">01 / GENERATOR</button><button class="tab" data-tab="analyzer" type="button">02 / MIC ANALYZER</button><button class="tab" data-tab="guide" type="button">03 / GUIDE</button></nav>
+<section class="panel tab-panel active" id="panel-generator">
+<div class="section-head"><div><p class="eyebrow">SIGNAL OUTPUT</p><h2>周波数ジェネレーター</h2></div><span class="status" id="outputStatus"><i></i> STOPPED</span></div>
+<div class="frequency-display"><div><span class="label">FREQUENCY</span><div class="frequency-value"><span id="frequencyValue">18,000</span><small>Hz</small></div></div><div class="frequency-band" id="bandLabel">高周波帯域</div></div>
+<label class="field-label" for="frequencyRange">周波数スライダー <span>0 – 22,000 Hz</span></label><input id="frequencyRange" class="range frequency-range" type="range" min="0" max="22000" step="1" value="18000"><div class="range-scale"><span>0 Hz</span><span>11,000 Hz</span><span>22,000 Hz</span></div>
+<div class="input-row"><label class="number-wrap"><span>数値で指定</span><input id="frequencyInput" type="number" min="0" max="22000" step="1" value="18000" inputmode="numeric"><b>Hz</b></label><label class="select-wrap"><span>波形</span><select id="waveform"><option value="sine">Sine / 正弦波</option><option value="triangle">Triangle / 三角波</option><option value="square">Square / 矩形波</option><option value="sawtooth">Sawtooth / のこぎり波</option></select></label></div>
+<div class="control-row"><label class="field-label" for="volumeRange">出力レベル <strong id="volumeValue">30%</strong></label><input id="volumeRange" class="range" type="range" min="0" max="100" step="1" value="30"><p class="hint">アプリ内の最大ゲインは0.03（フルスケール比）に制限。実際の音圧は端末・スピーカー・システム音量によって変わります。</p></div>
+<div class="button-row"><button class="btn primary" id="playButton" type="button"><span>▶</span> 再生（最大10秒）</button><button class="btn secondary" id="stopButton" type="button" disabled>■ 停止</button></div>
+<div class="subgrid"><div class="mini-card"><span>OUTPUT SAMPLE RATE</span><b id="outputRate">未初期化</b></div><div class="mini-card"><span>OUTPUT LIMIT</span><b>0.03 / 3%</b></div><div class="mini-card"><span>PLAYBACK TIME LIMIT</span><b>10 seconds</b></div></div>
+</section>
+<section class="panel tab-panel" id="panel-analyzer" hidden>
+<div class="section-head"><div><p class="eyebrow">INPUT / FFT / RESPONSE</p><h2>マイク性能アナライザー</h2></div><span class="status" id="micStatus"><i></i> MIC OFF</span></div>
+<p class="section-copy">マイクへのアクセスを許可すると、入力レベル・ノイズ・スペクトラムを端末内で解析します。録音データはサーバーへ送信しません。</p>
+<div class="button-row wrap"><button class="btn primary" id="micStartButton" type="button">マイクを開始</button><button class="btn secondary" id="micStopButton" type="button" disabled>マイク停止</button><button class="btn outline" id="scanButton" type="button" disabled>自動周波数スキャン</button><button class="btn danger-outline" id="scanStopButton" type="button" disabled>スキャン停止</button></div>
+<div class="scan-progress"><div id="scanProgressBar"></div></div><p class="hint" id="scanMessage">スキャンにはマイクの許可が必要です。周囲を静かにし、測定対象のスピーカーをマイクに向けてください。</p>
+<div class="metric-grid"><article class="metric"><span>INPUT LEVEL</span><b id="inputLevel">-- dBFS</b><small>瞬間入力レベル</small></article><article class="metric"><span>NOISE FLOOR</span><b id="noiseFloor">未測定</b><small>開始時の背景音の目安</small></article><article class="metric"><span>SAMPLE RATE</span><b id="sampleRate">--</b><small>AudioContext実値</small></article><article class="metric"><span>CHANNELS</span><b id="channelCount">--</b><small>マイクトラック設定</small></article></div>
+<div class="chart-card"><div class="chart-title"><div><span class="eyebrow">LIVE SPECTRUM</span><h3>リアルタイム周波数スペクトラム</h3></div><span class="chart-unit">dBFS</span></div><canvas id="liveCanvas" height="220" aria-label="リアルタイム周波数スペクトラム"></canvas><div class="chart-foot"><span>低周波</span><span>周波数（対数表示）</span><span>高周波</span></div></div>
+<div class="chart-card"><div class="chart-title"><div><span class="eyebrow">AUTO SCAN RESULT</span><h3>周波数応答・検出結果</h3></div><span class="chart-unit">相対値 dB</span></div><canvas id="responseCanvas" height="220" aria-label="自動周波数スキャンの結果"></canvas><div class="chart-foot"><span>検出なし</span><span>測定周波数（対数表示）</span><span>検出あり</span></div></div>
+<div class="device-card"><div class="chart-title"><div><span class="eyebrow">DEVICE CAPABILITIES</span><h3>マイク設定情報</h3></div><span class="tag">BROWSER API</span></div><dl class="device-list"><div><dt>ノイズ抑制</dt><dd id="noiseSuppression">未確認</dd></div><div><dt>エコーキャンセル</dt><dd id="echoCancellation">未確認</dd></div><div><dt>自動ゲイン調整</dt><dd id="autoGain">未確認</dd></div><div><dt>入力デバイス</dt><dd id="deviceLabel">許可後に表示</dd></div><div><dt>AudioWorklet</dt><dd id="workletStatus">未確認</dd></div></dl><p class="hint">設定値はブラウザが報告した状態です。OSやハードウェアの処理を無効化できたことの保証ではありません。</p></div>
+<div class="result-row"><div><span class="eyebrow">SCAN SUMMARY</span><h3>測定結果</h3></div><div class="summary-grid"><div><span>最低検出周波数</span><b id="minDetected">--</b></div><div><span>最高検出周波数</span><b id="maxDetected">--</b></div><div><span>検出点数</span><b id="detectedCount">--</b></div></div></div>
+<div class="button-row wrap"><button class="btn secondary" id="exportJson" type="button" disabled>JSONを書き出す</button><button class="btn secondary" id="exportCsv" type="button" disabled>CSVを書き出す</button><button class="btn secondary" id="printReport" type="button">レポート印刷 / PDF</button></div>
+</section>
+<section class="panel tab-panel" id="panel-guide" hidden><p class="eyebrow">HOW IT WORKS</p><h2>測定方法と制限</h2><div class="guide-list">
+<article><b>01 / マイク単体の確認</b><p>ブラウザから取得できるサンプルレート、チャンネル数、処理設定を表示します。ライブFFTとRMSで現在の入力を観察します。</p></article>
+<article><b>02 / 自動周波数スキャン</b><p>低レベルのテストトーンを対数間隔で再生し、マイク入力の該当周波数付近に信号成分が現れるか確認します。境界付近は追加測定します。</p></article>
+<article><b>03 / 結果の読み方</b><p>これは周囲の騒音・スピーカー・距離・向き・マイク処理を含む「この環境での相対検出テスト」です。マイク単体の校正済み周波数応答や絶対感度ではありません。</p></article>
+<article><b>04 / 端末の制約</b><p>22kHzを検出するには、マイク・入力経路・AudioContextのサンプリングレートが十分な帯域を持つ必要があります。ナイキスト周波数より上は測定できません。Safariなどが要求したマイク処理設定を無視する場合もあります。</p></article>
+</div><div class="notice secondary-notice"><strong>測定のコツ</strong><span>より正確に比較するには、既知の周波数を出力できる別の音源、一定の距離、一定の音量、静かな環境を使ってください。同じ端末のスピーカーとマイクだけで行う測定は、音響経路全体のテストです。</span></div></section>
+<footer><span>ULTRA SONIC LAB · WEB AUDIO API</span><span>測定データはこの端末内で処理</span></footer></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div><script src="./app.js" defer></script></body></html>
