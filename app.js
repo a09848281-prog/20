@@ -69,10 +69,13 @@
     ui.frequencyInput.value = String(safe);
     ui.frequencyValue.textContent = safe.toLocaleString("ja-JP");
     ui.bandLabel.textContent = safe === 0 ? "無音 / DC" : safe < 250 ? "低周波帯域" : safe < 2000 ? "中低周波帯域" : safe < 8000 ? "中高周波帯域" : safe < 18000 ? "高周波帯域" : "超高周波領域";
-    if (state.oscillator && state.playing && !state.scanning && safe > 0) {
-      state.oscillator.frequency.setTargetAtTime(safe, state.context.currentTime, 0.015);
-    } else if (state.outputGain && safe === 0) {
-      state.outputGain.gain.setTargetAtTime(0, state.context.currentTime, 0.01);
+    if (state.oscillator && state.playing && !state.scanning) {
+      if (safe > 0) {
+        state.oscillator.frequency.setTargetAtTime(safe, state.context.currentTime, 0.015);
+        setOutputGain();
+      } else if (state.outputGain) {
+        state.outputGain.gain.setTargetAtTime(0, state.context.currentTime, 0.01);
+      }
     }
   }
 
