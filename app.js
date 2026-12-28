@@ -2,18 +2,17 @@
 
 (() => {
   const MAX_FREQUENCY = 22000;
-  const MAX_GAIN = 0.03;
-  const PLAY_LIMIT_MS = 10000;
+  const MAX_GAIN = 0.12;
   const MIN_SCAN_FREQUENCY = 80;
   const FFT_SIZE = 32768;
   const $ = (id) => document.getElementById(id);
 
   const state = {
     context: null, micStream: null, micTrack: null, micSource: null,
-    analyser: null, meterNode: null, quietGain: null, oscillator: null,
-    outputGain: null, playing: false, scanning: false, scanCancelled: false,
-    playTimer: null, animationFrame: 0, baseline: null, baselineNoise: null,
-    lastRms: 0, scanResults: [], lastReport: null, liveDb: null
+    analyser: null, oscillator: null, outputGain: null, timeDomain: null,
+    playing: false, scanning: false, scanCancelled: false,
+    animationFrame: 0, baseline: null, baselineNoise: null,
+    scanResults: [], lastReport: null, liveDb: null
   };
 
   const ui = {
@@ -86,29 +85,31 @@
   ui.waveform.addEventListener("change", () => {
     if (state.oscillator && state.playing) state.oscillator.type = ui.waveform.value;
   });
-  setFrequency(18000);
+  setFrequency(1000);
   ui.volumeValue.textContent = ui.volumeRange.value + "%";
 
   async function getAudioContext() {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) throw new Error("このブラウザはWeb Audio APIに対応していません。");
-    if (!state.context) {
-      state.context = new AudioContextClass({ latencyHint: "interactive" });
+    if (!state.context || state.context.state === "closed") {
+      try { state.context = new AudioContextClass({ latencyHint: "interactive" }); }
+      catch (_) { state.context = new AudioContextClass(); }
       ui.outputRate.textContent = state.context.sampleRate.toLocaleString("ja-JP") + " Hz";
     }
-    if (state.context.state === "suspended") await state.context.resume();
+    if (state.context.state === "suspended") {
+      try { await state.context.resume(); }
+      catch (_) { throw new Error("音声を開始できません。画面をタップしてからもう一度お試しください。"); }
+    }
     return state.context;
   }
 
   function setOutputGain() {
     if (!state.outputGain || !state.context) return;
     const userPercent = Number(ui.volumeRange.value) / 100;
-    state.outputGain.gain.setTargetAtTime(MAX_GAIN * userPercent, state.context.currentTime, 0.02);
+    state.outputGain.gain.setTargetAtTime(MAX_GAIN * userPercent, state.context.currentTime, 0.03);
   }
 
   function stopOutput() {
-    if (state.playTimer) window.clearTimeout(state.playTimer);
-    state.playTimer = null;
     if (state.oscillator) {
       try { state.oscillator.stop(); } catch (_) {}
       try { state.oscillator.disconnect(); } catch (_) {}
@@ -119,25 +120,19 @@
     state.oscillator = null;
     state.outputGain = null;
     state.playing = false;
-    ui.playButton.disabled = false;
+    ui.playButton.disabled = state.scanning;
     ui.stopButton.disabled = true;
     ui.outputStatus.classList.remove("on");
     ui.outputStatus.innerHTML = "<i></i> STOPPED";
   }
 
   async function startOutput(frequencyOverride) {
-    if (state.scanning) {
-      toast("スキャン中は手動再生できません。");
-      return;
-    }
+    if (state.scanning) { toast("スキャン中は手動再生できません。"); return; }
     try {
       const context = await getAudioContext();
       stopOutput();
       const frequency = frequencyOverride === undefined ? getFrequency() : frequencyOverride;
-      if (frequency <= 0) {
-        toast("0 Hzは音声トーンとして再生できません。1 Hz以上を指定してください。");
-        return;
-      }
+      if (frequency <= 0) { toast("0 Hzは無音です。音を出すには1 Hz以上を指定してください。"); return; }
       const oscillator = context.createOscillator();
       const gain = context.createGain();
       oscillator.type = ui.waveform.value;
@@ -154,10 +149,7 @@
       ui.stopButton.disabled = false;
       ui.outputStatus.classList.add("on");
       ui.outputStatus.innerHTML = "<i></i> PLAYING";
-      state.playTimer = window.setTimeout(() => {
-        stopOutput();
-        toast("10秒の安全タイマーで再生を停止しました。");
-      }, PLAY_LIMIT_MS);
+      if (frequency >= 16000) toast("高周波は端末スピーカーや聴力によって聞こえない場合があります。動作確認は1,000 Hz前後がおすすめです。");
     } catch (error) {
       toast(error.message || "音声出力を開始できませんでした。");
       stopOutput();
@@ -188,26 +180,45 @@
     $("channelCount").textContent = settings.channelCount ? String(settings.channelCount) : "--";
   }
 
+  function describeMicError(error) {
+    const name = error && error.name ? error.name : "UnknownError";
+    if (name === "NotAllowedError" || name === "PermissionDeniedError") return "マイクの使用が拒否されました。iPadの「設定 → Safari → マイク」と、Safariのサイト設定でこのサイトのマイクを許可してください。";
+    if (name === "NotFoundError" || name === "DevicesNotFoundError") return "利用できるマイクが見つかりません。マイク付き端末で開いてください。";
+    if (name === "NotReadableError" || name === "TrackStartError") return "マイクを開けません。他のアプリがマイクを使用中でないか確認してから再試行してください。";
+    if (name === "SecurityError" || !window.isSecureContext) return "マイクにはHTTPS接続が必要です。GitHub Pagesの https:// のURLから開いてください。";
+    if (name === "OverconstrainedError" || name === "ConstraintNotSatisfiedError") return "この端末が対応していないマイク設定が指定されました。設定を標準に戻して再試行してください。";
+    return "マイクを開始できませんでした（" + name + "）。" + (error && error.message ? " 詳細: " + error.message : "");
+  }
+
   async function startMic() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      toast("マイクはHTTPSまたはlocalhostの対応ブラウザで利用できます。");
+      const message = "このブラウザではマイクを使えません。HTTPSのSafariまたは対応ブラウザで開いてください。";
+      ui.scanMessage.textContent = message;
+      toast(message);
       return;
     }
+    let stream = null;
     try {
-      const context = await getAudioContext();
-      let stream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-          video: false
-        });
-      } catch (firstError) {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        toast("指定したマイク処理設定で取得できなかったため、ブラウザ既定設定で開始しました。");
+      // getUserMediaを最初に呼び、タップ操作の許可状態を失わないようにする。
+      const mediaPromise = navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const contextPromise = getAudioContext();
+      const results = await Promise.allSettled([mediaPromise, contextPromise]);
+      if (results[0].status !== "fulfilled") throw results[0].reason;
+      stream = results[0].value;
+      if (results[1].status !== "fulfilled") {
+        stream.getTracks().forEach((track) => track.stop());
+        throw results[1].reason;
       }
+      const context = results[1].value;
       state.micStream = stream;
       state.micTrack = stream.getAudioTracks()[0];
       if (!state.micTrack) throw new Error("マイクトラックを取得できませんでした。");
+      if (typeof state.micTrack.applyConstraints === "function") {
+        try {
+          await state.micTrack.applyConstraints({ echoCancellation: false, noiseSuppression: false, autoGainControl: false });
+        } catch (_) {}
+      }
+
       state.micSource = context.createMediaStreamSource(stream);
       state.analyser = context.createAnalyser();
       state.analyser.fftSize = FFT_SIZE;
@@ -215,40 +226,33 @@
       state.analyser.minDecibels = -110;
       state.analyser.maxDecibels = -5;
       state.liveDb = new Float32Array(state.analyser.frequencyBinCount);
+      state.timeDomain = new Float32Array(state.analyser.fftSize);
       state.micSource.connect(state.analyser);
+
       const settings = state.micTrack.getSettings ? state.micTrack.getSettings() : {};
       renderSettings(settings);
       $("sampleRate").textContent = context.sampleRate.toLocaleString("ja-JP") + " Hz";
+      $("workletStatus").textContent = "未使用（FFT/RMS方式）";
       setMicStatus(true);
-
-      if (context.audioWorklet && typeof context.audioWorklet.addModule === "function") {
-        try {
-          await context.audioWorklet.addModule("./meter-processor.js");
-          state.meterNode = new AudioWorkletNode(context, "input-meter-processor");
-          state.quietGain = context.createGain();
-          state.quietGain.gain.value = 0;
-          state.micSource.connect(state.meterNode);
-          state.meterNode.connect(state.quietGain);
-          state.quietGain.connect(context.destination);
-          state.meterNode.port.onmessage = (event) => {
-            if (event.data && Number.isFinite(event.data.rms)) state.lastRms = event.data.rms;
-          };
-          $("workletStatus").textContent = "利用中";
-        } catch (_) {
-          $("workletStatus").textContent = "使用不可（FFTで代替）";
-        }
-      } else {
-        $("workletStatus").textContent = "非対応（FFTで代替）";
-      }
       captureBaseline();
       drawLive();
-      toast("マイクを開始しました。音声は端末内で解析されます。");
+      const statusMessage = "マイクを開始しました。入力音声はこの端末内で解析されます。";
+      ui.scanMessage.textContent = statusMessage;
+      toast(statusMessage);
     } catch (error) {
+      if (stream) stream.getTracks().forEach((track) => track.stop());
       if (state.micStream) state.micStream.getTracks().forEach((track) => track.stop());
       state.micStream = null;
       state.micTrack = null;
+      if (state.micSource) { try { state.micSource.disconnect(); } catch (_) {} }
+      state.micSource = null;
+      state.analyser = null;
+      state.liveDb = null;
+      state.timeDomain = null;
       setMicStatus(false);
-      toast(error.name === "NotAllowedError" ? "マイクの使用が許可されていません。" : (error.message || "マイクを開始できませんでした。"));
+      const message = describeMicError(error);
+      ui.scanMessage.textContent = message;
+      toast(message);
     }
   }
 
@@ -267,23 +271,14 @@
     stopOutput();
     if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
     state.animationFrame = 0;
-    if (state.meterNode) {
-      try { state.meterNode.disconnect(); } catch (_) {}
-      state.meterNode.port.onmessage = null;
-    }
-    if (state.quietGain) {
-      try { state.quietGain.disconnect(); } catch (_) {}
-    }
-    if (state.micSource) {
-      try { state.micSource.disconnect(); } catch (_) {}
-    }
+    if (state.micSource) { try { state.micSource.disconnect(); } catch (_) {} }
     if (state.micStream) state.micStream.getTracks().forEach((track) => track.stop());
     state.micStream = null;
     state.micTrack = null;
     state.micSource = null;
     state.analyser = null;
-    state.meterNode = null;
-    state.quietGain = null;
+    state.liveDb = null;
+    state.timeDomain = null;
     state.baseline = null;
     $("inputLevel").textContent = "-- dBFS";
     $("noiseFloor").textContent = "未測定";
@@ -342,7 +337,16 @@
     const levels = state.liveDb;
     let peak = -120;
     for (let i = 0; i < levels.length; i += 1) if (Number.isFinite(levels[i])) peak = Math.max(peak, levels[i]);
-    $("inputLevel").textContent = (state.meterNode ? rmsToDb(state.lastRms) : peak).toFixed(1) + " dBFS";
+    let sumSquares = 0;
+    if (state.timeDomain) {
+      state.analyser.getFloatTimeDomainData(state.timeDomain);
+      for (let i = 0; i < state.timeDomain.length; i += 1) {
+        const sample = state.timeDomain[i];
+        sumSquares += sample * sample;
+      }
+    }
+    const rms = state.timeDomain && state.timeDomain.length ? Math.sqrt(sumSquares / state.timeDomain.length) : 0;
+    $("inputLevel").textContent = rmsToDb(rms).toFixed(1) + " dBFS";
     const info = canvasContext(ui.liveCanvas);
     if (info) {
       const { ctx, width, height } = info;
@@ -442,7 +446,7 @@
       state.outputGain = gain;
       state.playing = true;
       oscillator.start();
-      gain.gain.setTargetAtTime(MAX_GAIN * 0.35, state.context.currentTime, 0.04);
+      gain.gain.setTargetAtTime(MAX_GAIN * 0.55, state.context.currentTime, 0.04);
       await delay(180);
 
       const coarse = makeLogGrid(MIN_SCAN_FREQUENCY, maxFrequency, 64);
